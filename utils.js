@@ -1582,11 +1582,11 @@ export function crearJugadoresFake(jugadores) {
   //   const tristeza = new Jugador("Tristeza", "123", "https://i.pinimg.com/564x/eb/e1/f1/ebe1f1c9ac245730584c63902b923a7c.jpg");
   //   const coca = new Jugador("coca", "124", "https://i.pinimg.com/564x/c6/d8/d0/c6d8d010684fbae669f673c70c4553c4.jpg");
 
-  const shogun = new Jugador("Raiden Shogun", "600", "https://preview.redd.it/why-do-you-like-raiden-shogun-v0-6eickg7ary4b1.jpg?width=781&format=pjpg&auto=webp&s=da908af17be358050e000112d3bc2b391838f6dd");
+  const shogun = new Jugador("Raiden Shogun", "600", "https://cdn.mos.cms.futurecdn.net/v2/t:0,l:420,cw:1080,ch:1080,q:80,w:1080/XjZw5ff68i24oYseKq2CWd.jpg");
   const yabi = new Jugador("yabi", "700", "https://ae-pic-a1.aliexpress-media.com/kf/S5e80704c8c714f2bb0e96206004f6191e.jpg_960x960q75.jpg_.avif");
   const madoka = new Jugador("Madoka", "800", "https://www.goodsmile.com/gsc-webrevo-sdk-storage-prd/product/image/60079/SajyJD2V7f8F10g9z6MvPnYNiBGTmckp.jpg");
   const shiroko = new Jugador("shiroko", "900", "https://hnau.imgix.net/media/catalog/product/4/7/47824341827801.jpg?trim=color&trimtol=10&fill=solid&bg=white&w=380&h=380&dpr=3&pad-top=52&pad-right=52&pad-bottom=0&pad-left=52&auto=format%2Ccompress&fit=fill&fill-color=ffffff&q=70");
-  const mambo = new Jugador("mambo", "999", "https://preview.redd.it/is-this-creature-obtainable-as-a-trainee-or-only-as-a-v0-hlrnv4blxkef1.jpeg?auto=webp&s=b6ea782b21321e48b79070b1a2e23730c820f5d0");
+  const mambo = new Jugador("mambo", "999", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTtB8Zrovhj9MQdgB4g-W8ndfMQ0pHdszsmKxza-VJAAcsQ1ojUMGdx4Ys&s=10");
 
   jugadores.push(shogun);
   jugadores.push(yabi);
