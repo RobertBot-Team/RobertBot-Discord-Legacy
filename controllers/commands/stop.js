@@ -28,7 +28,11 @@ function hasStopPermission(req, guildId) {
 function limpiarConstantesYMaps(guildId) {
   let state = getGuildGameState(guildId);
   const timer = getTimerPorGuild(guildId);
-  timer.stopTimer();
+  
+  if(timer){
+    timer.stopTimer();
+  }
+
   clearTimerPorGuild(guildId);
   limpiarPlayersPorGuild(guildId);
   reiniciarContador(state);
