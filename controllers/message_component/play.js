@@ -149,7 +149,7 @@ export async function messagePlay_1(req, res, client) {
     });
   }
 
-  let resultado;
+  let resultado = 0;
 
   if(getPartidaActiva(guildId) === 2) {
     return res.send({
