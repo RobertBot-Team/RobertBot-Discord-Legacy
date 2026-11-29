@@ -149,7 +149,19 @@ export async function messagePlay_1(req, res, client) {
     });
   }
 
-  let resultado = agregarJugador(res, newPlayer, players);
+  let resultado;
+
+  if(getPartidaActiva(guildId) === 2) {
+    return res.send({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        content: tPlay(language, "already_running"),
+        flags: InteractionResponseFlags.EPHEMERAL
+      }
+    });
+  } else {
+    resultado = agregarJugador(res, newPlayer, players);
+  }
 
   for (let i = 0; i < players.length; i++) {
     let jugadorIterado = players[i];
