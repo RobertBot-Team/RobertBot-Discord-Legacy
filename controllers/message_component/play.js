@@ -251,38 +251,38 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
 
     let modo = getModeLabel(language, gameState.slowMode);
 
-    // channel.messages.edit(messageID, {
-    //   components: [
-    //     {
-    //       type: MessageComponentTypes.ACTION_ROW,
-    //       components: [
-    //         {
-    //           type: MessageComponentTypes.BUTTON,
-    //           custom_id: "my_button",
-    //           label: tPlay(language, "join_button"),
-    //           style: ButtonStyleTypes.PRIMARY,
-    //           disabled: true
-    //         },
-    //         {
-    //           type: MessageComponentTypes.BUTTON,
-    //           custom_id: "my_button_begin",
-    //           label: tPlay(language, "begin_button"),
-    //           style: ButtonStyleTypes.SUCCESS,
-    //           disabled: true
-    //         },
-    //         {
-    //           type: MessageComponentTypes.BUTTON,
-    //           custom_id: "my_button_slow_mode",
-    //           label: modo,
-    //           style: ButtonStyleTypes.SECONDARY,
-    //           disabled: true
-    //         }
-    //       ],
-    //     },
-    //   ]
-    // }).catch(err => {
-    //     console.warn("No se pudo editar el mensaje de los botones al iniciar la partida: ", err.message);
-    // });
+    channel.messages.edit(messageID, {
+      components: [
+        {
+          type: MessageComponentTypes.ACTION_ROW,
+          components: [
+            {
+              type: MessageComponentTypes.BUTTON,
+              custom_id: "my_button",
+              label: tPlay(language, "join_button"),
+              style: ButtonStyleTypes.PRIMARY,
+              disabled: true
+            },
+            {
+              type: MessageComponentTypes.BUTTON,
+              custom_id: "my_button_begin",
+              label: tPlay(language, "begin_button"),
+              style: ButtonStyleTypes.SUCCESS,
+              disabled: true
+            },
+            {
+              type: MessageComponentTypes.BUTTON,
+              custom_id: "my_button_slow_mode",
+              label: modo,
+              style: ButtonStyleTypes.SECONDARY,
+              disabled: true
+            }
+          ],
+        },
+      ]
+    }).catch(err => {
+        console.warn("No se pudo editar el mensaje de los botones al iniciar la partida: ", err.message);
+    });
 
     logger.info("Game started", {
       gameId,
@@ -590,7 +590,7 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
         }
       })
     } else {
-      // await desactivarComando(channel.id, messageID, guildId, client);
+      await desactivarComando(channel.id, messageID, guildId, client);
       await channel.send({
         content: tPlay(language, "need_two_players")
       });
@@ -617,36 +617,36 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
 
     let modo = getModeLabel(language, gameState.slowMode);
 
-    // channel.messages.edit(messageID, {
-    //   components: [
-    //     {
-    //       type: MessageComponentTypes.ACTION_ROW,
-    //       components: [
-    //         {
-    //           type: MessageComponentTypes.BUTTON,
-    //           custom_id: "my_button",
-    //           label: tPlay(language, "join_button"),
-    //           style: ButtonStyleTypes.PRIMARY,
-    //           disabled: true
-    //         },
-    //         {
-    //           type: MessageComponentTypes.BUTTON,
-    //           custom_id: "my_button_begin",
-    //           label: tPlay(language, "begin_button"),
-    //           style: ButtonStyleTypes.SUCCESS,
-    //           disabled: true
-    //         },
-    //         {
-    //           type: MessageComponentTypes.BUTTON,
-    //           custom_id: "my_button_slow_mode",
-    //           label: modo,
-    //           style: ButtonStyleTypes.SECONDARY,
-    //           disabled: true
-    //         }
-    //       ],
-    //     },
-    //   ]
-    // });
+    channel.messages.edit(messageID, {
+      components: [
+        {
+          type: MessageComponentTypes.ACTION_ROW,
+          components: [
+            {
+              type: MessageComponentTypes.BUTTON,
+              custom_id: "my_button",
+              label: tPlay(language, "join_button"),
+              style: ButtonStyleTypes.PRIMARY,
+              disabled: true
+            },
+            {
+              type: MessageComponentTypes.BUTTON,
+              custom_id: "my_button_begin",
+              label: tPlay(language, "begin_button"),
+              style: ButtonStyleTypes.SUCCESS,
+              disabled: true
+            },
+            {
+              type: MessageComponentTypes.BUTTON,
+              custom_id: "my_button_slow_mode",
+              label: modo,
+              style: ButtonStyleTypes.SECONDARY,
+              disabled: true
+            }
+          ],
+        },
+      ]
+    });
 
     await channel.send({
       content: tPlay(language, "game_starting"),
