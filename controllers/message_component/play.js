@@ -578,7 +578,7 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
         }
       })
     } else {
-      await desactivarComando(channel.id, messageID, guildId, client);
+      // await desactivarComando(channel.id, messageID, guildId, client);
       await channel.send({
         content: tPlay(language, "need_two_players")
       });
