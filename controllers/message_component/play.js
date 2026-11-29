@@ -149,7 +149,19 @@ export async function messagePlay_1(req, res, client) {
     });
   }
 
-  let resultado = agregarJugador(res, newPlayer, players);
+  let resultado = 0;
+
+  if(getPartidaActiva(guildId) === 2) {
+    return res.send({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        content: tPlay(language, "already_running"),
+        flags: InteractionResponseFlags.EPHEMERAL
+      }
+    });
+  } else {
+    resultado = agregarJugador(res, newPlayer, players);
+  }
 
   for (let i = 0; i < players.length; i++) {
     let jugadorIterado = players[i];
@@ -190,7 +202,7 @@ export async function messagePlay_1(req, res, client) {
   }
 };
 
-export async function messagePlay_2(req, res, client, messageID) {
+export async function messagePlay_2(req, client, messageID, { res, autoPlay = false, channel: existingChannel } = {}) {
   const gameId = crypto.randomUUID();
 
   const guildId = getGuildIdFromReq(req);
@@ -203,22 +215,29 @@ export async function messagePlay_2(req, res, client, messageID) {
   let embed;
   let embed2;
   let embed3;
-  let autoPlay = false;
 
-  let userId;
-  if(req.body.message){
-    userId = req.body.message.interaction.user.id;
-  }else{
-    autoPlay = true;
-    userId = req.body.member.user.id;
-  }
+  const userId = autoPlay
+    ? req.body.member.user.id
+    : req.body.message.interaction.user.id;
 
-  const channel = client.channels.cache.get(req.body.channel_id) ?? await client.channels.fetch(req.body.channel_id).catch(err => {
-      console.warn("No se pudo obtener el canal para iniciar la partida (messagePlay_2): ", err.message);
+  const channel = existingChannel ?? client.channels.cache.get(req.body.channel_id) ?? await client.channels.fetch(req.body.channel_id).catch(err => {
+      console.warn("No se pudo obtener el canal para iniciar la partida (messagePlay_2): ", {
+        guildId,
+        channelId: req.body.channel_id,
+        error: err.message
+      });
       return null;
   });
 
   if (!channel) {
+      if (autoPlay) {
+        logger.error("Automatic game start aborted because the bot cannot access the channel", {
+          guildId,
+          channelId: req.body.channel_id
+        });
+        return;
+      }
+
       return res.send({
           type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
           data: {

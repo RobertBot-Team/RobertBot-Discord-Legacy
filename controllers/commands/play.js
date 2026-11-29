@@ -282,7 +282,7 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
     setTimerPorGuild(timer, guildId);
     timer.startTimer(async function () {
       let message = getCollectedMessagePorGuild(guildId);
-      await timerCallback(req, res, client, channel.id, idTimeout, guildId, message);
+      await timerCallback(req, client, channel, idTimeout, guildId, message);
     }, autoStartDelay);
 
     return messagee;
@@ -301,11 +301,11 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
 
 }
 
-export async function timerCallback(req, res, client, channelId, msgid, guildId, message) {
+export async function timerCallback(req, client, channel, msgid, guildId, message) {
   console.log("Partida iniciada. Timer desactivado Esto NO se verá si se detiene antes.");
-  //await desactivarComando(channelId, msgid, guildId, client);
+  //await desactivarComando(channel.id, msgid, guildId, client);
   //console.log("Message: ", message);
-  messagePlay_2(req, res, client, message.id);
+  messagePlay_2(req, client, message.id, { autoPlay: true, channel });
   clearTimerPorGuild(guildId);
 }
 
