@@ -590,10 +590,27 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
         }
       })
     } else {
-      await desactivarComando(channel.id, messageID, guildId, client);
-      await channel.send({
-        content: tPlay(language, "need_two_players")
-      });
+      await desactivarComando(channel.id, messageID, guildId, client, channel);
+      try {
+        await channel.send({
+          content: tPlay(language, "need_two_players")
+        });
+      } catch (error) {
+        logger.error("Failed to send the auto-start insufficient-players message", {
+          interactionId: req.body.id,
+          guildId,
+          channelId: channel.id,
+          messageId: messageID,
+          error: {
+            name: error.name,
+            message: error.message,
+            code: error.code,
+            status: error.status,
+            method: error.method,
+            url: error.url
+          }
+        });
+      }
     }
 
   } else if (userId != req.body.member.user.id && req.body.member.user.id == "435210238711300107") {
