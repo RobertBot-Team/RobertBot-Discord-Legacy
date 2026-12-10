@@ -309,14 +309,39 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
       },
     })
 
-    const message = await fetch(
-        `https://discord.com/api/v10/webhooks/${req.body.application_id}/${req.body.token}/messages/@original`,
-        {
-            headers: {
-                Authorization: `Bot ${process.env.DISCORD_TOKEN}`
-            }
-        }
-    ).then(r => r.json());
+    const messageResponse = await fetch(
+      `https://discord.com/api/v10/webhooks/${req.body.application_id}/${req.body.token}/messages/@original`
+    );
+    const messageResponseBody = await messageResponse.text();
+    let message;
+
+    try {
+      message = JSON.parse(messageResponseBody);
+    } catch (error) {
+      logger.error("Discord returned a non-JSON response while fetching the /play message", {
+        interactionId: req.body.id,
+        guildId,
+        status: messageResponse.status,
+        contentType: messageResponse.headers.get("content-type"),
+        error: getDiscordErrorDetails(error)
+      });
+      throw new Error(
+        `Discord returned a non-JSON response while fetching the /play message (HTTP ${messageResponse.status})`,
+        { cause: error }
+      );
+    }
+
+    if (!messageResponse.ok || !message?.id) {
+      logger.error("Failed to fetch the original /play message", {
+        interactionId: req.body.id,
+        guildId,
+        status: messageResponse.status,
+        contentType: messageResponse.headers.get("content-type"),
+        errorCode: message.code,
+        errorMessage: message.message
+      });
+      throw new Error(`Failed to fetch the original /play message (HTTP ${messageResponse.status})`);
+    }
 
     logger.info("Game planned", {
       guildId,
