@@ -34,7 +34,15 @@ import {
   EmbedBuilder
 } from "discord.js"
 import { mostrarKills } from "../../hg/utils.js"
-import { clearGuildPlayLanguage, getGuildPlayLanguage, getPartidaActiva, getTimerPorGuild, setPartidaActiva } from "../../app.js"
+import {
+  clearGuildPlayLanguage,
+  getCollectedMessagePorGuild,
+  getGuildPlayLanguage,
+  getPartidaActiva,
+  getTimerPorGuild,
+  setCollectedMessagePorGuild,
+  setPartidaActiva
+} from "../../app.js"
 import { getModeLabel, tPlay } from "../play_i18n.js";
 import logger from "../../logger.js";
 import { desactivarComando } from "../commands/play.js"
@@ -43,6 +51,13 @@ const guildGameStates = new Map();
 
 function getGuildIdFromReq(req) {
   return req.body.guild_id || req.body.channel?.guild_id || "global";
+}
+
+function rememberGameMessage(req, guildId) {
+  const message = req.body.message;
+  if (getPartidaActiva(guildId) !== 0 && message?.id && !getCollectedMessagePorGuild(guildId)) {
+    setCollectedMessagePorGuild(message, guildId);
+  }
 }
 
 export function getGuildGameState(guildId) {
@@ -75,6 +90,16 @@ export function resetGuildGameState(guildId) {
 export async function messagePlay_1(req, res, client) {
   const guildId = getGuildIdFromReq(req);
   const language = getGuildPlayLanguage(guildId);
+  if (getPartidaActiva(guildId) === 0) {
+    return res.send({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        content: tPlay(language, "wait_timeout"),
+        flags: InteractionResponseFlags.EPHEMERAL
+      }
+    });
+  }
+  rememberGameMessage(req, guildId);
   const gameState = getGuildGameState(guildId);
   const players = gameState.players;
   let newPlayer;
@@ -207,6 +232,19 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
 
   const guildId = getGuildIdFromReq(req);
   const language = getGuildPlayLanguage(guildId);
+  if (getPartidaActiva(guildId) === 0) {
+    if (!autoPlay) {
+      return res.send({
+        type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+        data: {
+          content: tPlay(language, "wait_timeout"),
+          flags: InteractionResponseFlags.EPHEMERAL
+        }
+      });
+    }
+    return;
+  }
+  rememberGameMessage(req, guildId);
   const gameState = getGuildGameState(guildId);
   const players = gameState.players;
   let resultado;
