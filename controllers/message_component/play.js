@@ -40,7 +40,6 @@ import {
   getGuildPlayLanguage,
   getPartidaActiva,
   getTimerPorGuild,
-  clearPlayMessageFetcherPorGuild,
   setCollectedMessagePorGuild,
   setPartidaActiva
 } from "../../app.js"
@@ -58,7 +57,6 @@ function rememberGameMessage(req, guildId) {
   const message = req.body.message;
   if (getPartidaActiva(guildId) !== 0 && message?.id && !getCollectedMessagePorGuild(guildId)) {
     setCollectedMessagePorGuild(message, guildId);
-    clearPlayMessageFetcherPorGuild(guildId);
   }
 }
 
