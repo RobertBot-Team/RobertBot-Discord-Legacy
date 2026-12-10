@@ -11,7 +11,7 @@ import {
   reiniciarJugadoresFake
 } from "../../utils.js"
 import { getGuildGameState, limpiarPlayersPorGuild, messagePlay_2 } from "../message_component/play.js"
-import { EmbedBuilder, PermissionsBitField } from "discord.js";
+import { EmbedBuilder, PermissionsBitField, Routes } from "discord.js";
 import {
   clearGuildPlayLanguage, getGuildPlayLanguage, getPartidaActiva, getCollectedMessagePorGuild, setGuildPlayLanguage,
   setPartidaActiva, setGameCreator, clearGameCreator, clearCollectedMessagePorGuild, setCollectedMessagePorGuild,
@@ -309,38 +309,31 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
       },
     })
 
-    const messageResponse = await fetch(
-      `https://discord.com/api/v10/webhooks/${req.body.application_id}/${req.body.token}/messages/@original`
-    );
-    const messageResponseBody = await messageResponse.text();
     let message;
 
     try {
-      message = JSON.parse(messageResponseBody);
+      message = await client.rest.get(
+        Routes.webhookMessage(req.body.application_id, req.body.token, "@original"),
+        { auth: false }
+      );
     } catch (error) {
-      logger.error("Discord returned a non-JSON response while fetching the /play message", {
+      logger.error("Failed to fetch the original /play message", {
         interactionId: req.body.id,
         guildId,
-        status: messageResponse.status,
-        contentType: messageResponse.headers.get("content-type"),
         error: getDiscordErrorDetails(error)
       });
       throw new Error(
-        `Discord returned a non-JSON response while fetching the /play message (HTTP ${messageResponse.status})`,
+        "Failed to fetch the original /play message",
         { cause: error }
       );
     }
 
-    if (!messageResponse.ok || !message?.id) {
-      logger.error("Failed to fetch the original /play message", {
+    if (!message?.id) {
+      logger.error("Discord returned an invalid original /play message", {
         interactionId: req.body.id,
-        guildId,
-        status: messageResponse.status,
-        contentType: messageResponse.headers.get("content-type"),
-        errorCode: message.code,
-        errorMessage: message.message
+        guildId
       });
-      throw new Error(`Failed to fetch the original /play message (HTTP ${messageResponse.status})`);
+      throw new Error("Discord returned an invalid original /play message");
     }
 
     logger.info("Game planned", {
