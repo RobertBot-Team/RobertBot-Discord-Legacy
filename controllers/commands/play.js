@@ -8,7 +8,8 @@ import {
   randomHexColor,
   limpiarTeams,
   reiniciarContador,
-  reiniciarJugadoresFake
+  reiniciarJugadoresFake,
+  sleep
 } from "../../utils.js"
 import { getGuildGameState, limpiarPlayersPorGuild, messagePlay_2 } from "../message_component/play.js"
 import { EmbedBuilder, PermissionsBitField } from "discord.js";
@@ -309,15 +310,39 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
       },
     })
 
-    const messageResponse = await fetch(
-      `https://discord.com/api/v10/webhooks/${req.body.application_id}/${req.body.token}/messages/@original`,
-      {
+    const messageUrl = `https://discord.com/api/v10/webhooks/${req.body.application_id}/${req.body.token}/messages/@original`;
+    let messageResponse;
+    let messageResponseBody;
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      messageResponse = await fetch(messageUrl, {
         headers: {
           Authorization: `Bot ${process.env.DISCORD_TOKEN}`
         }
-      }
-    );
-    const messageResponseBody = await messageResponse.text();
+      });
+      messageResponseBody = await messageResponse.text();
+
+      if (messageResponse.status !== 429 || attempt === 3) break;
+
+      const retryAfterHeader = messageResponse.headers.get("retry-after")
+        || messageResponse.headers.get("x-ratelimit-reset-after");
+      const retryAfterSeconds = retryAfterHeader === null ? Number.NaN : Number(retryAfterHeader);
+      const retryDelay = Number.isFinite(retryAfterSeconds) && retryAfterSeconds >= 0
+        ? Math.ceil(retryAfterSeconds * 1000)
+        : attempt * 1000;
+
+      logger.warn("Discord rate limited the /play message lookup; retrying", {
+        interactionId: req.body.id,
+        guildId,
+        status: messageResponse.status,
+        attempt,
+        nextAttempt: attempt + 1,
+        retryDelay,
+        contentType: messageResponse.headers.get("content-type")
+      });
+      await sleep(retryDelay);
+    }
+
     let message;
 
     try {
