@@ -309,6 +309,10 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
       },
     })
 
+    setPartidaActiva(1, guildId);
+    setGameCreator(req.body.member.user.id, guildId);
+    setGameChannelPorGuild(channel.id, guildId);
+
     let message;
 
     try {
@@ -342,11 +346,7 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
       unixTimestamp
     });
 
-    setPartidaActiva(1, guildId);
-    setGameCreator(req.body.member.user.id, guildId);
-
     setCollectedMessagePorGuild(message, guildId);
-    setGameChannelPorGuild(channel.id, guildId);
 
     const timer = new Timer();
     setTimerPorGuild(timer, guildId);
