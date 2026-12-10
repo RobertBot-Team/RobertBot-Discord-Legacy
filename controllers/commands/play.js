@@ -15,6 +15,7 @@ import { EmbedBuilder, PermissionsBitField, Routes } from "discord.js";
 import {
   clearGuildPlayLanguage, getGuildPlayLanguage, getPartidaActiva, getCollectedMessagePorGuild, setGuildPlayLanguage,
   setPartidaActiva, setGameCreator, clearGameCreator, clearCollectedMessagePorGuild, setCollectedMessagePorGuild,
+  clearPlayMessageFetcherPorGuild, setPlayMessageFetcherPorGuild,
   setGameChannelPorGuild, clearGameChannelPorGuild,
   setTimerPorGuild,
   clearTimerPorGuild
@@ -322,12 +323,28 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
 
     let message;
     let messageFetchFailed = false;
+    let pendingMessageFetch;
+    const fetchOriginalMessage = async () => {
+      if (pendingMessageFetch) return pendingMessageFetch;
 
-    try {
-      message = await client.rest.get(
+      const request = client.rest.get(
         Routes.webhookMessage(req.body.application_id, req.body.token, "@original"),
         { auth: false }
       );
+      pendingMessageFetch = request;
+
+      try {
+        return await request;
+      } finally {
+        if (pendingMessageFetch === request) {
+          pendingMessageFetch = null;
+        }
+      }
+    };
+    setPlayMessageFetcherPorGuild(fetchOriginalMessage, guildId);
+
+    try {
+      message = await fetchOriginalMessage();
     } catch (error) {
       logger.error("Failed to fetch the original /play message", {
         interactionId: req.body.id,
@@ -343,6 +360,7 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
 
     if (message?.id) {
       setCollectedMessagePorGuild(message, guildId);
+      clearPlayMessageFetcherPorGuild(guildId);
     } else if (!messageFetchFailed) {
       logger.error("Discord returned an invalid original /play message", {
         interactionId: req.body.id,
@@ -654,6 +672,7 @@ function limpiarConstantesYMaps(guildId) {
     clearGameCreator(guildId);
     clearGuildPlayLanguage(guildId);
     clearCollectedMessagePorGuild(guildId);
+    clearPlayMessageFetcherPorGuild(guildId);
     clearGameChannelPorGuild(guildId);
 }
 
