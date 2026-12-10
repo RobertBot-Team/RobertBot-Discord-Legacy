@@ -10,6 +10,35 @@ import { getGuildGameState, resetGuildGameState } from "../message_component/pla
 import { reiniciarContador, reiniciarJugadoresFake, limpiarTeams } from "../../utils.js";
 import { tPlay } from "../play_i18n.js";
 import { limpiarPlayersPorGuild } from "../message_component/play.js"
+import logger from "../../logger.js";
+
+function getDiscordErrorDetails(error) {
+  return {
+    name: error.name,
+    message: error.message,
+    code: error.code,
+    status: error.status,
+    method: error.method,
+    url: error.url
+  };
+}
+
+function getPermissionFlags(permissions) {
+  if (!permissions) return null;
+
+  return {
+    viewChannel: permissions.has(PermissionsBitField.Flags.ViewChannel),
+    sendMessages: permissions.has(PermissionsBitField.Flags.SendMessages),
+    readMessageHistory: permissions.has(PermissionsBitField.Flags.ReadMessageHistory),
+    sendMessagesInThreads: permissions.has(PermissionsBitField.Flags.SendMessagesInThreads)
+  };
+}
+
+function getBotChannelPermissions(channel, client) {
+  if (typeof channel?.permissionsFor !== "function") return null;
+
+  return getPermissionFlags(channel.permissionsFor(client.user));
+}
 
 function hasStopPermission(req, guildId) {
   const isCreator = req.body.member?.user?.id === getGameCreator(guildId);
@@ -46,34 +75,70 @@ function limpiarConstantesYMaps(guildId) {
 }
 
 // funcion duplicada de play.js, pero es lo que hay para una beta
-async function desactivarComando(msgid, guildId, client) {
-  console.log("Limpiando data desde comando stop...");
+async function desactivarComando(msgid, guildId, client, interactionId) {
+  logger.info("Cleaning up stopped game", {
+    interactionId,
+    guildId,
+    channelId: getGameChannelPorGuild(guildId),
+    messageId: msgid
+  });
   //const messageFetched = await channel.messages.fetch(msgid);
   //console.log(messageFetched.components);
   if (getPartidaActiva(guildId) === 1) {  //si es 1 está en espera, si es 2 ya comenzó
     const language = getGuildPlayLanguage(guildId);
 
     const savedChannelId = getGameChannelPorGuild(guildId);
-    console.log(`[DEBUG] Intentando recuperar canal para Guild ${guildId}. ID guardado:`, savedChannelId);
     if (!savedChannelId) {
-        console.error("❌ ERROR CRÍTICO: savedChannelId es undefined. La variable global se borró.");
+        logger.error("Stop cleanup skipped because no game channel is stored", {
+          guildId,
+          messageId: msgid
+        });
         limpiarConstantesYMaps(guildId)
         return;
     }
 
-    const channel = client.channels.cache.get(savedChannelId) ?? await client.channels.fetch(savedChannelId).catch(err => {
-        if (err.code !== 10003) { // 10003 = Canal borrado
-            console.error("❌ ERROR: No se pudo hacer fetch del canal a la API de Discord:", err);
-        }
+    const cachedChannel = client.channels.cache.get(savedChannelId);
+    const channelSource = cachedChannel ? "cache" : "rest";
+    const channel = cachedChannel ?? await client.channels.fetch(savedChannelId).catch(error => {
+        logger.error("Failed to resolve channel during stop cleanup", {
+          guildId,
+          channelId: savedChannelId,
+          messageId: msgid,
+          resolution: "rest",
+          error: getDiscordErrorDetails(error)
+        });
         limpiarConstantesYMaps(guildId);
         return null;
     });
 
     if (!channel) {
-        console.log("No se pudo recuperar el canal ni de la caché ni de la API.");
+        logger.error("Stop cleanup skipped because the channel is unavailable", {
+          guildId,
+          channelId: savedChannelId,
+          messageId: msgid
+        });
         limpiarConstantesYMaps(guildId)
         return;
     }
+
+    if (!msgid) {
+        logger.error("Stop cleanup skipped because no game message is stored", {
+          interactionId,
+          guildId,
+          channelId: savedChannelId
+        });
+        limpiarConstantesYMaps(guildId);
+        return;
+    }
+
+    logger.info("Resolved channel during stop cleanup", {
+      guildId,
+      channelId: savedChannelId,
+      messageId: msgid,
+      resolution: channelSource,
+      channelType: channel.type,
+      botPermissionsFromCache: getBotChannelPermissions(channel, client)
+    });
 
     try {
       await channel.messages.edit(msgid, {
@@ -105,7 +170,12 @@ async function desactivarComando(msgid, guildId, client) {
         ]
       });
     } catch (error) {
-        console.error('Error al editar el mensaje:', error);
+        logger.error("Failed to edit message during stop cleanup", {
+          guildId,
+          channelId: savedChannelId,
+          messageId: msgid,
+          error: getDiscordErrorDetails(error)
+        });
     }
   }
 
@@ -115,6 +185,11 @@ async function desactivarComando(msgid, guildId, client) {
 export async function stop(req, res, client) {
   const guildId = req.body.guild_id || req.body.channel?.guild_id || "global";
   const language = getGuildPlayLanguage(guildId);
+  const interactionId = req.body.id;
+  const channelId = req.body.channel_id || getGameChannelPorGuild(guildId) || null;
+  const appPermissions = req.body.app_permissions == null
+    ? null
+    : new PermissionsBitField(BigInt(req.body.app_permissions));
   let nick;
   if (hasStopPermission(req, guildId)) {
 
@@ -131,6 +206,22 @@ export async function stop(req, res, client) {
       nick = req.body.member.nick;
     }
 
+    const collectedMessage = getCollectedMessagePorGuild(guildId);
+    const messageId = collectedMessage?.id ?? null;
+
+    logger.info("Game stop requested", {
+      interactionId,
+      guildId,
+      channelId,
+      messageId,
+      stoppedById: req.body.member?.user?.id,
+      stoppedBy: nick,
+      gameCreatorId: getGameCreator(guildId),
+      partidaActiva: getPartidaActiva(guildId),
+      appPermissions: req.body.app_permissions ?? null,
+      appPermissionFlags: getPermissionFlags(appPermissions)
+    });
+
     res.send({
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
       data: {
@@ -138,10 +229,18 @@ export async function stop(req, res, client) {
       }
     });
 
-    await desactivarComando(getCollectedMessagePorGuild(guildId).id, guildId, client);
+    await desactivarComando(messageId, guildId, client, interactionId);
     resetGuildGameState(guildId);
 
   } else {
+    logger.warn("Game stop denied", {
+      interactionId,
+      guildId,
+      channelId,
+      deniedUserId: req.body.member?.user?.id,
+      appPermissions: req.body.app_permissions ?? null,
+      appPermissionFlags: getPermissionFlags(appPermissions)
+    });
 
     res.send({
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
