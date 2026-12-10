@@ -63,7 +63,6 @@ const partidaActivaPorGuild = new Map();
 const gameCreatorPorGuild = new Map();
 const playLanguagePorGuild = new Map();
 const collectedMessagePorGuild = new Map();
-const playMessageFetcherPorGuild = new Map();
 const gameChannelPorGuild = new Map();
 const timerPorGuild = new Map();
 
@@ -113,18 +112,6 @@ export function getCollectedMessagePorGuild(guildId = "global") {
 
 export function clearCollectedMessagePorGuild(guildId = "global") {
   collectedMessagePorGuild.delete(guildId);
-}
-
-export function setPlayMessageFetcherPorGuild(fetcher, guildId = "global") {
-  playMessageFetcherPorGuild.set(guildId, fetcher);
-}
-
-export function getPlayMessageFetcherPorGuild(guildId = "global") {
-  return playMessageFetcherPorGuild.get(guildId);
-}
-
-export function clearPlayMessageFetcherPorGuild(guildId = "global") {
-  playMessageFetcherPorGuild.delete(guildId);
 }
 
 export function setGameChannelPorGuild(channel, guildId = "global") {

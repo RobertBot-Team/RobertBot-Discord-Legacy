@@ -3,7 +3,6 @@ import { PermissionsBitField } from "discord.js";
 import {
   clearGuildPlayLanguage, getGuildPlayLanguage, setPartidaActiva, getGameCreator, clearGameCreator,
   getGameChannelPorGuild, getCollectedMessagePorGuild, getPartidaActiva, clearCollectedMessagePorGuild, clearGameChannelPorGuild,
-  clearPlayMessageFetcherPorGuild, getPlayMessageFetcherPorGuild, setCollectedMessagePorGuild,
   getTimerPorGuild,
   clearTimerPorGuild
 } from "../../app.js";
@@ -72,7 +71,6 @@ function limpiarConstantesYMaps(guildId) {
   clearGameCreator(guildId);
   clearGuildPlayLanguage(guildId);
   clearCollectedMessagePorGuild(guildId);
-  clearPlayMessageFetcherPorGuild(guildId);
   clearGameChannelPorGuild(guildId);
 }
 
@@ -209,7 +207,7 @@ export async function stop(req, res, client) {
     }
 
     const collectedMessage = getCollectedMessagePorGuild(guildId);
-    let messageId = collectedMessage?.id ?? null;
+    const messageId = collectedMessage?.id ?? null;
 
     logger.info("Game stop requested", {
       interactionId,
@@ -230,31 +228,6 @@ export async function stop(req, res, client) {
         content: tPlay(language, "stop_by_staff", { nick }),
       }
     });
-
-    const timer = getTimerPorGuild(guildId);
-    if (timer) {
-      timer.stopTimer();
-    }
-
-    if (!messageId) {
-      const fetchPlayMessage = getPlayMessageFetcherPorGuild(guildId);
-      if (fetchPlayMessage) {
-        try {
-          const message = await fetchPlayMessage();
-          if (message?.id) {
-            setCollectedMessagePorGuild(message, guildId);
-            messageId = message.id;
-          }
-        } catch (error) {
-          logger.error("Failed to recover the original /play message during stop cleanup", {
-            interactionId,
-            guildId,
-            channelId,
-            error: getDiscordErrorDetails(error)
-          });
-        }
-      }
-    }
 
     await desactivarComando(messageId, guildId, client, interactionId);
     resetGuildGameState(guildId);

@@ -11,11 +11,10 @@ import {
   reiniciarJugadoresFake
 } from "../../utils.js"
 import { getGuildGameState, limpiarPlayersPorGuild, messagePlay_2 } from "../message_component/play.js"
-import { EmbedBuilder, PermissionsBitField, Routes } from "discord.js";
+import { EmbedBuilder, PermissionsBitField } from "discord.js";
 import {
   clearGuildPlayLanguage, getGuildPlayLanguage, getPartidaActiva, getCollectedMessagePorGuild, setGuildPlayLanguage,
   setPartidaActiva, setGameCreator, clearGameCreator, clearCollectedMessagePorGuild, setCollectedMessagePorGuild,
-  clearPlayMessageFetcherPorGuild, setPlayMessageFetcherPorGuild,
   setGameChannelPorGuild, clearGameChannelPorGuild,
   setTimerPorGuild,
   clearTimerPorGuild
@@ -310,62 +309,43 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
       },
     })
 
-    setPartidaActiva(1, guildId);
-    setGameCreator(req.body.member.user.id, guildId);
-    setGameChannelPorGuild(channel.id, guildId);
-
-    const timer = new Timer();
-    setTimerPorGuild(timer, guildId);
-    timer.startTimer(async function () {
-      const message = getCollectedMessagePorGuild(guildId);
-      await timerCallback(req, client, channel, idTimeout, guildId, message);
-    }, autoStartDelay);
-
-    let message;
-    let messageFetchFailed = false;
-    let pendingMessageFetch;
-    const fetchOriginalMessage = async () => {
-      if (pendingMessageFetch) return pendingMessageFetch;
-
-      const request = client.rest.get(
-        Routes.webhookMessage(req.body.application_id, req.body.token, "@original"),
-        { auth: true }
-      );
-      pendingMessageFetch = request;
-
-      try {
-        return await request;
-      } finally {
-        if (pendingMessageFetch === request) {
-          pendingMessageFetch = null;
+    const messageResponse = await fetch(
+      `https://discord.com/api/v10/webhooks/${req.body.application_id}/${req.body.token}/messages/@original`,
+      {
+        headers: {
+          Authorization: `Bot ${process.env.DISCORD_TOKEN}`
         }
       }
-    };
-    setPlayMessageFetcherPorGuild(fetchOriginalMessage, guildId);
+    );
+    const messageResponseBody = await messageResponse.text();
+    let message;
 
     try {
-      message = await fetchOriginalMessage();
+      message = JSON.parse(messageResponseBody);
     } catch (error) {
+      logger.error("Discord returned a non-JSON response while fetching the /play message", {
+        interactionId: req.body.id,
+        guildId,
+        status: messageResponse.status,
+        contentType: messageResponse.headers.get("content-type"),
+        error: getDiscordErrorDetails(error)
+      });
+      throw new Error(
+        `Discord returned a non-JSON response while fetching the /play message (HTTP ${messageResponse.status})`,
+        { cause: error }
+      );
+    }
+
+    if (!messageResponse.ok || !message?.id) {
       logger.error("Failed to fetch the original /play message", {
         interactionId: req.body.id,
         guildId,
-        error: getDiscordErrorDetails(error)
+        status: messageResponse.status,
+        contentType: messageResponse.headers.get("content-type"),
+        errorCode: message.code,
+        errorMessage: message.message
       });
-      messageFetchFailed = true;
-    }
-
-    if (getPartidaActiva(guildId) === 0) {
-      return messagee;
-    }
-
-    if (message?.id) {
-      setCollectedMessagePorGuild(message, guildId);
-      clearPlayMessageFetcherPorGuild(guildId);
-    } else if (!messageFetchFailed) {
-      logger.error("Discord returned an invalid original /play message", {
-        interactionId: req.body.id,
-        guildId
-      });
+      throw new Error(`Failed to fetch the original /play message (HTTP ${messageResponse.status})`);
     }
 
     logger.info("Game planned", {
@@ -373,6 +353,19 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
       autoStartDelay,
       unixTimestamp
     });
+
+    setPartidaActiva(1, guildId);
+    setGameCreator(req.body.member.user.id, guildId);
+
+    setCollectedMessagePorGuild(message, guildId);
+    setGameChannelPorGuild(channel.id, guildId);
+
+    const timer = new Timer();
+    setTimerPorGuild(timer, guildId);
+    timer.startTimer(async function () {
+      let message = getCollectedMessagePorGuild(guildId);
+      await timerCallback(req, client, channel, idTimeout, guildId, message);
+    }, autoStartDelay);
 
     return messagee;
 
@@ -395,18 +388,18 @@ export async function timerCallback(req, client, channel, msgid, guildId, messag
     interactionId: req.body.id,
     guildId,
     channelId: channel.id,
-    messageId: message?.id ?? null,
+    messageId: message.id,
     channelType: channel.type,
     playerCount: getGuildGameState(guildId).players.length,
     appPermissionsAtPlay: req.body.app_permissions ?? null,
     botPermissionsFromCache: getBotChannelPermissions(channel, client)
   });
-  messagePlay_2(req, client, message?.id ?? null, { autoPlay: true, channel }).catch(error => {
+  messagePlay_2(req, client, message.id, { autoPlay: true, channel }).catch(error => {
     logger.error("Auto-start failed with an unexpected error", {
       interactionId: req.body.id,
       guildId,
       channelId: channel.id,
-      messageId: message?.id ?? null,
+      messageId: message.id,
       error: getDiscordErrorDetails(error)
     });
   });
@@ -672,7 +665,6 @@ function limpiarConstantesYMaps(guildId) {
     clearGameCreator(guildId);
     clearGuildPlayLanguage(guildId);
     clearCollectedMessagePorGuild(guildId);
-    clearPlayMessageFetcherPorGuild(guildId);
     clearGameChannelPorGuild(guildId);
 }
 
