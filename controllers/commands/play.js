@@ -313,7 +313,15 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
     setGameCreator(req.body.member.user.id, guildId);
     setGameChannelPorGuild(channel.id, guildId);
 
+    const timer = new Timer();
+    setTimerPorGuild(timer, guildId);
+    timer.startTimer(async function () {
+      const message = getCollectedMessagePorGuild(guildId);
+      await timerCallback(req, client, channel, idTimeout, guildId, message);
+    }, autoStartDelay);
+
     let message;
+    let messageFetchFailed = false;
 
     try {
       message = await client.rest.get(
@@ -326,18 +334,20 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
         guildId,
         error: getDiscordErrorDetails(error)
       });
-      throw new Error(
-        "Failed to fetch the original /play message",
-        { cause: error }
-      );
+      messageFetchFailed = true;
     }
 
-    if (!message?.id) {
+    if (getPartidaActiva(guildId) === 0) {
+      return messagee;
+    }
+
+    if (message?.id) {
+      setCollectedMessagePorGuild(message, guildId);
+    } else if (!messageFetchFailed) {
       logger.error("Discord returned an invalid original /play message", {
         interactionId: req.body.id,
         guildId
       });
-      throw new Error("Discord returned an invalid original /play message");
     }
 
     logger.info("Game planned", {
@@ -345,15 +355,6 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
       autoStartDelay,
       unixTimestamp
     });
-
-    setCollectedMessagePorGuild(message, guildId);
-
-    const timer = new Timer();
-    setTimerPorGuild(timer, guildId);
-    timer.startTimer(async function () {
-      let message = getCollectedMessagePorGuild(guildId);
-      await timerCallback(req, client, channel, idTimeout, guildId, message);
-    }, autoStartDelay);
 
     return messagee;
 
@@ -376,18 +377,18 @@ export async function timerCallback(req, client, channel, msgid, guildId, messag
     interactionId: req.body.id,
     guildId,
     channelId: channel.id,
-    messageId: message.id,
+    messageId: message?.id ?? null,
     channelType: channel.type,
     playerCount: getGuildGameState(guildId).players.length,
     appPermissionsAtPlay: req.body.app_permissions ?? null,
     botPermissionsFromCache: getBotChannelPermissions(channel, client)
   });
-  messagePlay_2(req, client, message.id, { autoPlay: true, channel }).catch(error => {
+  messagePlay_2(req, client, message?.id ?? null, { autoPlay: true, channel }).catch(error => {
     logger.error("Auto-start failed with an unexpected error", {
       interactionId: req.body.id,
       guildId,
       channelId: channel.id,
-      messageId: message.id,
+      messageId: message?.id ?? null,
       error: getDiscordErrorDetails(error)
     });
   });
