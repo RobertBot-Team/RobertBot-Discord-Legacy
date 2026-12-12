@@ -8,7 +8,9 @@ import {
   randomHexColor,
   limpiarTeams,
   reiniciarContador,
-  reiniciarJugadoresFake
+  reiniciarJugadoresFake,
+  getBotPermissionNames,
+  logDiscordApiError
 } from "../../utils.js"
 import { getGuildGameState, limpiarPlayersPorGuild, messagePlay_2 } from "../message_component/play.js"
 import { EmbedBuilder } from "discord.js";
@@ -193,16 +195,32 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
   let color = randomHexColor();
   let idTimeout;
   const unixTimestamp = Math.floor((Date.now()+autoStartDelay) / 1000);
+  const interactionGuildId = req.body.guild_id || req.body.channel?.guild_id || "global";
+  const discordContext = {
+    command: "play",
+    trigger: "slash-command",
+    guildId: interactionGuildId,
+    channelId: req.body.channel_id,
+    appPermissions: req.body.app_permissions
+  };
 
   const channel =
     client.channels.cache.get(req.body.channel_id) ??
     await client.channels.fetch(req.body.channel_id).catch(err => {
-        console.error("fetch channel:", err);
+        logDiscordApiError(err, {
+          ...discordContext,
+          operation: "fetch-channel",
+          httpMethod: "GET"
+        });
         return null;
     });
 
   if (!channel) {
-      console.error("Canal no encontrado: ", req.body.channel_id);
+      logger.error("Play command could not resolve its channel", {
+        ...discordContext,
+        operation: "resolve-channel",
+        botPermissions: getBotPermissionNames(req.body.app_permissions)
+      });
       return;
   }
 
@@ -257,19 +275,49 @@ export async function play(req, res, client, selectedLanguage, autoStartDelay = 
       },
     })
 
-    const message = await fetch(
+    let response;
+    let message;
+    try {
+      response = await fetch(
         `https://discord.com/api/v10/webhooks/${req.body.application_id}/${req.body.token}/messages/@original`,
         {
             headers: {
                 Authorization: `Bot ${process.env.DISCORD_TOKEN}`
             }
         }
-    ).then(r => r.json());
+      );
+      message = await response.json();
+
+      if (!response.ok) {
+        logDiscordApiError({
+          name: "DiscordAPIResponseError",
+          message: message?.message || `Discord API returned HTTP ${response.status}`,
+          code: message?.code,
+          status: response.status,
+          method: "GET"
+        }, {
+          ...discordContext,
+          operation: "fetch-original-interaction-response",
+          httpMethod: "GET",
+          channel,
+          appPermissions: req.body.app_permissions
+        });
+      }
+    } catch (error) {
+      logDiscordApiError(error, {
+        ...discordContext,
+        operation: "fetch-original-interaction-response",
+        httpMethod: "GET",
+        channel
+      });
+      throw error;
+    }
 
     logger.info("Game planned", {
       guildId,
       autoStartDelay,
-      unixTimestamp
+      unixTimestamp,
+      botPermissions: getBotPermissionNames(req.body.app_permissions, channel)
     });
 
     setPartidaActiva(1, guildId);
@@ -571,7 +619,7 @@ function limpiarConstantesYMaps(guildId) {
     clearGameChannelPorGuild(guildId);
 }
 
-export async function desactivarComando(channelId, msgid, guildId, client) {
+export async function desactivarComando(channelId, msgid, guildId, client, appPermissions) {
   console.log("Limpiando data desde Timeout...");
   //const messageFetched = await channel.messages.fetch(msgid);
   //console.log(messageFetched.components);
@@ -579,14 +627,27 @@ export async function desactivarComando(channelId, msgid, guildId, client) {
     const language = getGuildPlayLanguage(guildId);
 
 const channel = client.channels.cache.get(channelId) ?? await client.channels.fetch(channelId).catch(err => {
-        if (err.code !== 10003) {
-            console.error("Error al hacer fetch del canal desde el Timeout:", err);
-        }
+        logDiscordApiError(err, {
+          command: "play",
+          trigger: "timeout",
+          operation: "fetch-channel",
+          guildId,
+          channelId,
+          httpMethod: "GET",
+          appPermissions
+        });
         return null;
     });
 
     if (!channel) {
-        console.log(`No se pudo recuperar el canal ${channelId}. Probablemente fue eliminado. Limpiando data...`);
+        logger.warn("Timeout could not recover the game channel; cleaning up game state", {
+          command: "play",
+          trigger: "timeout",
+          operation: "resolve-channel",
+          guildId,
+          channelId,
+          botPermissions: getBotPermissionNames(appPermissions)
+        });
         limpiarConstantesYMaps(guildId);
         return;
     }
@@ -619,7 +680,17 @@ const channel = client.channels.cache.get(channelId) ?? await client.channels.fe
         },
       ]
     }).catch(err => {
-      console.warn("No se pudo editar el mensaje del Timeout (quizás fue eliminado):", err.message);
+      logDiscordApiError(err, {
+        command: "play",
+        trigger: "timeout",
+        operation: "edit-game-message",
+        httpMethod: "PATCH",
+        guildId,
+        channelId,
+        messageId: msgid,
+        channel,
+        appPermissions
+      });
     });
 
   limpiarConstantesYMaps(guildId);

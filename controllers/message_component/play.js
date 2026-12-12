@@ -20,7 +20,10 @@ import {
   encontrarGanador,
   displayTeamByTeam,
   displayWinnerTeam,
-  sumarProbabilidad
+  sumarProbabilidad,
+  getBotPermissionNames,
+  logDiscordApiError,
+  logDiscordOperation
 } from "../../utils.js";
 import {
   InteractionResponseType,
@@ -207,6 +210,14 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
 
   const guildId = getGuildIdFromReq(req);
   const language = getGuildPlayLanguage(guildId);
+  const trigger = autoPlay ? "timeout" : "begin-button";
+  const discordContext = {
+    command: "play",
+    trigger,
+    guildId,
+    channelId: req.body.channel_id,
+    appPermissions: req.body.app_permissions
+  };
   const gameState = getGuildGameState(guildId);
   const players = gameState.players;
   let resultado;
@@ -221,10 +232,10 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
     : req.body.message.interaction.user.id;
 
   const channel = existingChannel ?? client.channels.cache.get(req.body.channel_id) ?? await client.channels.fetch(req.body.channel_id).catch(err => {
-      console.warn("No se pudo obtener el canal para iniciar la partida (messagePlay_2): ", {
-        guildId,
-        channelId: req.body.channel_id,
-        error: err.message
+      logDiscordApiError(err, {
+        ...discordContext,
+        operation: "fetch-channel",
+        httpMethod: "GET"
       });
       return null;
   });
@@ -232,11 +243,18 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
   if (!channel) {
       if (autoPlay) {
         logger.error("Automatic game start aborted because the bot cannot access the channel", {
-          guildId,
-          channelId: req.body.channel_id
+          ...discordContext,
+          operation: "resolve-channel",
+          botPermissions: getBotPermissionNames(req.body.app_permissions)
         });
         return;
       }
+
+      logger.error("Manual game start could not resolve its channel", {
+        ...discordContext,
+        operation: "resolve-channel",
+        botPermissions: getBotPermissionNames(req.body.app_permissions)
+      });
 
       return res.send({
           type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
@@ -246,6 +264,14 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
           }
       });
   }
+
+  const logGameDiscordOperation = (operation, promise) => logDiscordOperation(promise, {
+    ...discordContext,
+    operation,
+    httpMethod: operation === "disable-start-buttons" ? "PATCH" : "POST",
+    channel,
+    appPermissions: req.body.app_permissions
+  });
 
   if (userId === req.body.member.user.id && players.length >= 2 && gameState.modoK == 0) {      //luego >=2
 
@@ -281,18 +307,28 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
         },
       ]
     }).catch(err => {
-        console.warn("No se pudo editar el mensaje de los botones al iniciar la partida: ", err.message);
+        logDiscordApiError(err, {
+          ...discordContext,
+          operation: "disable-start-buttons",
+          httpMethod: "PATCH",
+          channelId: channel.id,
+          messageId: messageID,
+          channel,
+          appPermissions: req.body.app_permissions
+        });
     });
 
     logger.info("Game started", {
       gameId,
       guildId,
-      players: players.length
+      players: players.length,
+      trigger,
+      botPermissions: getBotPermissionNames(req.body.app_permissions, channel)
     });
 
-    await channel.send({
+    await logGameDiscordOperation("send-game-start-notice", channel.send({
       content: tPlay(language, "battle_coming")
-    });
+    }));
 
     setPartidaActiva(2, guildId);
 
@@ -318,7 +354,7 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
      }); */
     color = randomHexColor();
     embed = generarEmbedTexto(color, tPlay(language, "alive_count", { count: cantidadConVida }));
-    channel.send({ embeds: [embed] });
+    logGameDiscordOperation("send-alive-count", channel.send({ embeds: [embed] }));
 
     //Inicio del juego
 
@@ -375,7 +411,7 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
       pluralN: cantidadConVida != 1 ? "n" : "",
       pluralEs: cantidadConVida != 1 ? pluralSByLanguage : "",
     }));
-    channel.send({ embeds: [embed] });
+    logGameDiscordOperation("send-remaining-count", channel.send({ embeds: [embed] }));
 
     let nroRonda = 1;
     let nroEvento = 0;
@@ -413,11 +449,11 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
               b: check[1].getNombre(),
               c: check[2].getNombre(),
             }));
-            channel.send({ embeds: [embed] });
+            logGameDiscordOperation("send-winners-message", channel.send({ embeds: [embed] }));
             let finalKills = mostrarKills(players);
             embed2 = generarEmbedDescripcion(color, finalKills);
             await sleep(1000);
-            channel.send({ embeds: [embed2] });
+            logGameDiscordOperation("send-final-kills", channel.send({ embeds: [embed2] }));
             break whileGrande;
           }
 
@@ -441,11 +477,11 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
               a: check[0].getNombre(),
               b: check[1].getNombre(),
             }));
-            channel.send({ embeds: [embed] });
+            logGameDiscordOperation("send-winners-message", channel.send({ embeds: [embed] }));
             let finalKills = mostrarKills(players);
             embed2 = generarEmbedDescripcion(color, finalKills);
             await sleep(1000);
-            channel.send({ embeds: [embed2] });
+            logGameDiscordOperation("send-final-kills", channel.send({ embeds: [embed2] }));
             break whileGrande;
           }
 
@@ -525,11 +561,11 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
       embed = generarEmbedTexto(color, tPlay(language, "winner_one", { name: ganador.getNombre() }));
       let finalKills = mostrarKills(players);
       embed2 = generarEmbedDescripcion(color, finalKills);
-      channel.send({ embeds: [embed, embed2] });
+      logGameDiscordOperation("send-winner-summary", channel.send({ embeds: [embed, embed2] }));
       embed3 = generarEmbedDescripcion(color, tPlay(language, "play_final_message"));
 
       await sleep(1000);
-      channel.send({ embeds: [embed3] });
+      logGameDiscordOperation("send-final-message", channel.send({ embeds: [embed3] }));
     }
 
     if (cantidadConVida < 1) {
@@ -543,13 +579,13 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
 
       // console.log(` Parece que esta vez no hubo ganadores...`);
       embed = generarEmbedTexto(color, tPlay(language, "no_winners"));
-      channel.send({ embeds: [embed] });
+      logGameDiscordOperation("send-no-winner-message", channel.send({ embeds: [embed] }));
       await sleep(3000);
       let finalKills = mostrarKills(players);
       // console.log(`final kills: ${finalKills}`);
       embed2 = generarEmbedDescripcion(color, finalKills);
       // console.log(`embed2: ${embed2}`)
-      channel.send({ embeds: [embed2] });
+      logGameDiscordOperation("send-final-kills", channel.send({ embeds: [embed2] }));
     }
 
     //mostrarResultados(players);
@@ -590,10 +626,10 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
         }
       })
     } else {
-      await desactivarComando(channel.id, messageID, guildId, client);
-      await channel.send({
+      await desactivarComando(channel.id, messageID, guildId, client, req.body.app_permissions);
+      await logGameDiscordOperation("send-timeout-insufficient-players", channel.send({
         content: tPlay(language, "need_two_players")
-      });
+      }));
     }
 
   } else if (userId != req.body.member.user.id && req.body.member.user.id == "435210238711300107") {
@@ -607,9 +643,9 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
         }
       })
     } else {
-      await channel.send({
+      await logGameDiscordOperation("send-timeout-mode-notice", channel.send({
         content: tPlay(language, "mode_k_enabled")
-      });
+      }));
     }
 
   } else if (userId === req.body.member.user.id && players.length >= 1 && gameState.modoK == 1) {
@@ -617,7 +653,7 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
 
     let modo = getModeLabel(language, gameState.slowMode);
 
-    channel.messages.edit(messageID, {
+    logGameDiscordOperation("disable-start-buttons", channel.messages.edit(messageID, {
       components: [
         {
           type: MessageComponentTypes.ACTION_ROW,
@@ -646,11 +682,11 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
           ],
         },
       ]
-    });
+    }));
 
-    await channel.send({
+    await logGameDiscordOperation("send-mode-k-game-start-notice", channel.send({
       content: tPlay(language, "game_starting"),
-    });
+    }));
 
     setPartidaActiva(2, guildId);
     color = randomHexColor();
@@ -661,7 +697,7 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
     reiniciarContador(gameState);
     reiniciarJugadoresFake();
     limpiarTeams(gameState.teams);
-    channel.send({ embeds: [embed] });
+    logGameDiscordOperation("send-mode-k-result", channel.send({ embeds: [embed] }));
 
   } else {
     if(!autoPlay) {
@@ -673,9 +709,9 @@ export async function messagePlay_2(req, client, messageID, { res, autoPlay = fa
         }
       })
     } else{
-      await channel.send({
+      await logGameDiscordOperation("send-timeout-start-denied-notice", channel.send({
         content: tPlay(language, "no_permission_start_battle"),
-      });
+      }));
     }
   }
 };

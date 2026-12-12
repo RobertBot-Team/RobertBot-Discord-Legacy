@@ -7,9 +7,16 @@ import {
   clearTimerPorGuild
 } from "../../app.js";
 import { getGuildGameState, resetGuildGameState } from "../message_component/play.js";
-import { reiniciarContador, reiniciarJugadoresFake, limpiarTeams } from "../../utils.js";
+import {
+  reiniciarContador,
+  reiniciarJugadoresFake,
+  limpiarTeams,
+  getBotPermissionNames,
+  logDiscordApiError
+} from "../../utils.js";
 import { tPlay } from "../play_i18n.js";
 import { limpiarPlayersPorGuild } from "../message_component/play.js"
+import logger from "../../logger.js";
 
 function hasStopPermission(req, guildId) {
   const isCreator = req.body.member?.user?.id === getGameCreator(guildId);
@@ -46,7 +53,7 @@ function limpiarConstantesYMaps(guildId) {
 }
 
 // funcion duplicada de play.js, pero es lo que hay para una beta
-async function desactivarComando(msgid, guildId, client) {
+async function desactivarComando(msgid, guildId, client, appPermissions) {
   console.log("Limpiando data desde comando stop...");
   //const messageFetched = await channel.messages.fetch(msgid);
   //console.log(messageFetched.components);
@@ -56,21 +63,40 @@ async function desactivarComando(msgid, guildId, client) {
     const savedChannelId = getGameChannelPorGuild(guildId);
     console.log(`[DEBUG] Intentando recuperar canal para Guild ${guildId}. ID guardado:`, savedChannelId);
     if (!savedChannelId) {
-        console.error("❌ ERROR CRÍTICO: savedChannelId es undefined. La variable global se borró.");
+        logger.error("Stop could not resolve the saved game channel", {
+          command: "stop",
+          trigger: "slash-command",
+          operation: "resolve-saved-channel",
+          guildId,
+          botPermissions: getBotPermissionNames(appPermissions)
+        });
         limpiarConstantesYMaps(guildId)
         return;
     }
 
     const channel = client.channels.cache.get(savedChannelId) ?? await client.channels.fetch(savedChannelId).catch(err => {
-        if (err.code !== 10003) { // 10003 = Canal borrado
-            console.error("❌ ERROR: No se pudo hacer fetch del canal a la API de Discord:", err);
-        }
+        logDiscordApiError(err, {
+          command: "stop",
+          trigger: "slash-command",
+          operation: "fetch-channel",
+          httpMethod: "GET",
+          guildId,
+          channelId: savedChannelId,
+          appPermissions
+        });
         limpiarConstantesYMaps(guildId);
         return null;
     });
 
     if (!channel) {
-        console.log("No se pudo recuperar el canal ni de la caché ni de la API.");
+        logger.warn("Stop could not recover the saved game channel", {
+          command: "stop",
+          trigger: "slash-command",
+          operation: "resolve-saved-channel",
+          guildId,
+          channelId: savedChannelId,
+          botPermissions: getBotPermissionNames(appPermissions)
+        });
         limpiarConstantesYMaps(guildId)
         return;
     }
@@ -105,7 +131,17 @@ async function desactivarComando(msgid, guildId, client) {
         ]
       });
     } catch (error) {
-        console.error('Error al editar el mensaje:', error);
+        logDiscordApiError(error, {
+          command: "stop",
+          trigger: "slash-command",
+          operation: "edit-game-message",
+          httpMethod: "PATCH",
+          guildId,
+          channelId: savedChannelId,
+          messageId: msgid,
+          channel,
+          appPermissions
+        });
     }
   }
 
@@ -138,10 +174,18 @@ export async function stop(req, res, client) {
       }
     });
 
-    await desactivarComando(getCollectedMessagePorGuild(guildId).id, guildId, client);
+    await desactivarComando(getCollectedMessagePorGuild(guildId).id, guildId, client, req.body.app_permissions);
     resetGuildGameState(guildId);
 
   } else {
+    logger.warn("Stop command denied by user permissions", {
+      command: "stop",
+      trigger: "slash-command",
+      guildId,
+      channelId: req.body.channel_id,
+      botPermissions: getBotPermissionNames(req.body.app_permissions),
+      memberPermissions: req.body.member?.permissions
+    });
 
     res.send({
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
