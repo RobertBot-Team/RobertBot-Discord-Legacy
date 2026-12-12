@@ -12,7 +12,7 @@ import {
   loadImage,
   GlobalFonts,
 } from "@napi-rs/canvas";
-import { AttachmentBuilder } from "discord.js";
+import { AttachmentBuilder, EmbedBuilder, PermissionsBitField } from "discord.js";
 import { eventosLootGenerico } from "./hg/lootGenerico.js";
 import { eventosLootGenerico as eventosLootGenericoEn } from "./hg/EN/ENlootGenerico.js";
 import { eventosAleatorios1 } from "./hg/eventosAleatorios1.js";
@@ -28,14 +28,81 @@ import { ataquesGenericosConArma } from "./hg/ataqueGenericoConArma.js"
 import { ataquesGenericosConArma as ataquesGenericosConArmaEn } from "./hg/EN/ENataqueGenericoConArma.js"
 import { ataquesGenericosSinArma } from "./hg/ataqueGenericoSinArma.js"
 import { ataquesGenericosSinArma as ataquesGenericosSinArmaEn } from "./hg/EN/ENataqueGenericoSinArma.js"
-import { EmbedBuilder } from "discord.js";
 import fs from 'fs';
 import nthline from 'nthline';
 import { returnClient, getGuildPlayLanguage } from './app.js';
 import { buscarPorID } from './hg/utils.js';
 import { getGuildGameState } from './controllers/message_component/play.js';
+import logger from './logger.js';
 
 var maxHP = 1000;
+
+export function getBotPermissionNames(appPermissions, channel) {
+  let permissions;
+
+  if (typeof appPermissions === "string" && /^\d+$/.test(appPermissions)) {
+    permissions = new PermissionsBitField(BigInt(appPermissions));
+  } else if (channel?.guild?.members?.me) {
+    permissions = channel.permissionsFor(channel.guild.members.me);
+  } else {
+    return null;
+  }
+
+  return permissions?.toArray() ?? null;
+}
+
+export function getDiscordErrorDetails(error) {
+  const details = {};
+  const errorName = error?.name;
+  const errorMessage = error?.message;
+  const errorCode = error?.code;
+  const discordCode = error?.rawError?.code ?? (typeof errorCode === "number" ? errorCode : undefined);
+  const httpStatus = error?.status ?? error?.response?.status;
+  const httpMethod = error?.method ?? error?.request?.method;
+
+  if (errorName) details.errorName = errorName;
+  if (typeof errorMessage === "string") {
+    details.errorMessage = errorMessage.replace(/https?:\/\/\S+/gi, "[redacted URL]");
+  }
+  if (errorCode !== undefined) details.errorCode = errorCode;
+  if (discordCode !== undefined) details.discordCode = discordCode;
+  if (httpStatus !== undefined) details.httpStatus = httpStatus;
+  if (httpMethod !== undefined) details.httpMethod = httpMethod;
+
+  return details;
+}
+
+export function logDiscordApiError(error, context) {
+  const { appPermissions, channel, ...logContext } = context;
+  const errorDetails = getDiscordErrorDetails(error);
+  const httpMethod = errorDetails.httpMethod ?? logContext.httpMethod;
+
+  logger.error("Discord API operation failed", {
+    ...logContext,
+    botPermissions: getBotPermissionNames(appPermissions, channel),
+    ...errorDetails,
+    ...(httpMethod ? { httpMethod } : {})
+  });
+}
+
+export function logDiscordOperation(promise, context) {
+  return promise.catch(error => {
+    logDiscordApiError(error, context);
+    throw error;
+  });
+}
+
+function sendGameMessage(channel, message, operation) {
+  logDiscordOperation(channel.send(message), {
+    command: "play",
+    trigger: "game-lifecycle",
+    operation,
+    httpMethod: "POST",
+    guildId: channel.guildId,
+    channelId: channel.id,
+    channel
+  });
+}
 
 //                     (nombre, categoria, daño base, usos, pronombre, pluralidad, english name, english plurality)
 const pistola = new Arma("pistola", "pistola", 190, 3, "f", "", "gun", "");
@@ -929,7 +996,7 @@ export async function mostrarTeams(channel, guildId, players, teams) {  //pensar
   context.drawImage(background, 0, 0, canvas.width, canvas.height);*/
 
   let attachment = new AttachmentBuilder(await canvas.encode('png'), { name: 'event-image.png' });
-  channel.send({ files: [attachment] });
+  sendGameMessage(channel, { files: [attachment] }, "send-teams-image");
 }
 
 async function dibujarJugador(canvas, context, name, id, foto, hp, danioRecibido, avatarSize, offsetX, offsetY, fontSize) {
@@ -1321,7 +1388,7 @@ export async function funcionCrearImagenCero(json, channel, fondo) {
 
   //enviar
   if (textosExtra != "") {
-    channel.send({
+    sendGameMessage(channel, {
       embeds: [new EmbedBuilder()
         .setColor(color)
         .setImage(`attachment://${attachment.name}`),
@@ -1335,9 +1402,9 @@ export async function funcionCrearImagenCero(json, channel, fondo) {
         .setFooter({ text: 'RobbieBot 2026 — Lynn & Yugito', iconURL: 'https://cdn.top.gg/teams/855310968584753152/3e377abbe4e44f5ef1babbd6f8484e5a387c08cdc4bbb763c6e22a6c0eb1b663.webp' })
       ],
       files: [attachment]
-    });
+    }, "send-game-event-image");
   } else {
-    channel.send({
+    sendGameMessage(channel, {
       embeds: [new EmbedBuilder()
         .setColor(color)
         .setImage(`attachment://${attachment.name}`),
@@ -1348,7 +1415,7 @@ export async function funcionCrearImagenCero(json, channel, fondo) {
         .setFooter({ text: 'RobbieBot 2026 — Lynn & Yugito', iconURL: 'https://cdn.top.gg/teams/855310968584753152/3e377abbe4e44f5ef1babbd6f8484e5a387c08cdc4bbb763c6e22a6c0eb1b663.webp' })
       ],
       files: [attachment]
-    });
+    }, "send-game-event-image");
   }
 }
 
@@ -1374,7 +1441,7 @@ export async function funcionCrearImagen(json, tipoEvento, channel) {
 
   //enviar
   if (textosExtra != "") {
-    channel.send({
+    sendGameMessage(channel, {
       embeds: [new EmbedBuilder()
         .setColor(color)
         .setImage(`attachment://${attachment.name}`),
@@ -1388,9 +1455,9 @@ export async function funcionCrearImagen(json, tipoEvento, channel) {
         .setFooter({ text: 'RobbieBot 2026 — Lynn & Yugito', iconURL: 'https://cdn.top.gg/teams/855310968584753152/3e377abbe4e44f5ef1babbd6f8484e5a387c08cdc4bbb763c6e22a6c0eb1b663.webp' })
       ],
       files: [attachment]
-    });
+    }, "send-game-event-image");
   } else {
-    channel.send({
+    sendGameMessage(channel, {
       embeds: [new EmbedBuilder()
         .setColor(color)
         .setImage(`attachment://${attachment.name}`),
@@ -1401,7 +1468,7 @@ export async function funcionCrearImagen(json, tipoEvento, channel) {
         .setFooter({ text: 'RobbieBot 2026 — Lynn & Yugito', iconURL: 'https://cdn.top.gg/teams/855310968584753152/3e377abbe4e44f5ef1babbd6f8484e5a387c08cdc4bbb763c6e22a6c0eb1b663.webp' })
       ],
       files: [attachment]
-    });
+    }, "send-game-event-image");
   }
 }
 
@@ -1870,10 +1937,10 @@ async function displayOneTeam(channel, team, guild, players) {
 
   let attachment = new AttachmentBuilder(await canvas.encode('png'), { name: 'team-image.png' });
   embed = generarEmbedImagen(color, `attachment://${attachment.name}`);
-  channel.send({
+  sendGameMessage(channel, {
     embeds: [embed],
     files: [attachment]
-  });
+  }, "send-team-image");
 }
 
 export async function displayWinnerTeam(channel, team, guild, players) {
@@ -1903,10 +1970,10 @@ export async function displayWinnerTeam(channel, team, guild, players) {
 
   let attachment = new AttachmentBuilder(await canvas.encode('png'), { name: 'winners-image.png' });
   embed = generarEmbedImagen(color, `attachment://${attachment.name}`);
-  channel.send({
+  sendGameMessage(channel, {
     embeds: [embed],
     files: [attachment]
-  });
+  }, "send-winner-image");
 }
 
 export async function displayTeamByTeam(channel, guild, players, teams) {
@@ -2206,7 +2273,7 @@ export async function muerteJugador(guildID, channel, players) {
   }
 
 
-  channel.send({ embeds: [embed] });
+  sendGameMessage(channel, { embeds: [embed] }, "send-remaining-count");
 
   await sleep(1000);
   imprimirTeams(teams);

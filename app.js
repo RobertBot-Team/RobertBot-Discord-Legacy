@@ -159,10 +159,45 @@ app.post("/interactions", verifyKeyMiddleware(process.env.PUBLIC_KEY), async fun
    * See https://discord.com/developers/docs/interactions/application-commands#slash-commands
    */
   if (type === InteractionType.APPLICATION_COMMAND) {
+    const { name } = data;
+    const guildId = getGuildIdFromBody(req.body);
     const appPermissions = req.body.app_permissions;
+    const isPlayOrStop = name === "play" || name === "stop";
+    const botPermissions = appPermissions
+      ? new PermissionsBitField(BigInt(appPermissions)).toArray()
+      : null;
+
+    if (isPlayOrStop) {
+      logger.info("Game command received", {
+        command: name,
+        trigger: "slash-command",
+        guildId,
+        channelId: req.body.channel_id,
+        botPermissions,
+        botPermissionsProvided: Boolean(appPermissions)
+      });
+    }
+
     if (appPermissions) {
       const bitfield = new PermissionsBitField(BigInt(appPermissions));
-      if (!bitfield.has(PermissionsBitField.Flags.SendMessages) || !bitfield.has(PermissionsBitField.Flags.ReadMessageHistory) || !bitfield.has(PermissionsBitField.Flags.ViewChannel)) {
+      const missingBotPermissions = [
+        "SendMessages",
+        "ReadMessageHistory",
+        "ViewChannel"
+      ].filter(permission => !bitfield.has(PermissionsBitField.Flags[permission]));
+
+      if (missingBotPermissions.length > 0) {
+        if (isPlayOrStop) {
+          logger.warn("Game command blocked because the bot lacks required permissions", {
+            command: name,
+            trigger: "slash-command",
+            guildId,
+            channelId: req.body.channel_id,
+            botPermissions,
+            missingBotPermissions
+          });
+        }
+
         return res.send({
           type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
           data: {
@@ -173,8 +208,6 @@ app.post("/interactions", verifyKeyMiddleware(process.env.PUBLIC_KEY), async fun
       }
     }
 
-    const { name } = data;
-    const guildId = getGuildIdFromBody(req.body);
     switch (name) {
       // case "test":  // "test" guild command
       //   return test(req, res);  // Send a message into the channel where command was triggered from
