@@ -699,7 +699,16 @@ let randomFondo = () => {
     'https://cdn.glitch.global/4c4df917-cd9b-4528-909a-8c1293d76759/fondoHalloween5.png?v=1698703670253',
   ]
 
-  let fondosChoosen = fondos; //solo cambiar aqui
+  let fondosNavidad = [
+    'https://i.imgur.com/HXeEvNr.png', //1
+    'https://i.imgur.com/L4mIXbZ.png', //2
+    'https://i.imgur.com/YpJtKCG.png', //3
+    'https://i.imgur.com/1LduPqX.png', //4
+    'https://i.imgur.com/G5wGl75.png', //5
+    'https://i.imgur.com/MpQ3HNt.png', //6
+  ]
+
+  let fondosChoosen = fondosNavidad; //solo cambiar aqui
 
   let choosen = randomSelector(0, fondosChoosen.length - 1);
 
@@ -806,9 +815,10 @@ async function dibujarTeam(canvas, context, team, offsetX, offsetY, guild, playe
   ////console.log(team);
 
   //fondo azul
+  const navidadColor = '#1A4A23';
   const halloweenColor = '#c34a07';
   const classicColor = '#414E5E';
-  context.fillStyle = classicColor;
+  context.fillStyle = navidadColor;
   context.fillRect(offsetX - 15, offsetY - 47, 204, 231);
 
   //name
@@ -964,10 +974,11 @@ export async function mostrarTeams(channel, guildId, players, teams) {  //pensar
 
   const context = canvas.getContext('2d');
 
+  const navidadColor = '#6E0011';
   const halloweenColor = '#160260';
   const classicColor = '#1E2C37';
 
-  context.fillStyle = classicColor;
+  context.fillStyle = navidadColor;
 
   context.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -1910,13 +1921,16 @@ async function dibujarJugadorDeTeam(canvas, context, player, avatarSize, offsetX
 
 }
 
+const fondoTeam = "https://i.imgur.com/rE1O5wh.png";
+const fondoTeamNavidad = "https://i.imgur.com/FIypH6r.png";
+
 async function displayOneTeam(channel, team, guild, players) {
   let embed;
   const canvas = createCanvas(700, 500);
   const context = canvas.getContext('2d');
   let color = randomHexColor();
 
-  const background = await loadImage('https://i.imgur.com/rE1O5wh.png');
+  const background = await loadImage(fondoTeamNavidad);
 
   context.drawImage(background, 0, 0, canvas.width, canvas.height);
 
@@ -1943,13 +1957,16 @@ async function displayOneTeam(channel, team, guild, players) {
   }, "send-team-image");
 }
 
+const fondoWinnerTeam = "https://i.imgur.com/f7p1xJO.png";
+const fondoWinnerTeamNavidad = "https://i.imgur.com/4Pxw0p0.png";
+
 export async function displayWinnerTeam(channel, team, guild, players) {
   let embed;
   const canvas = createCanvas(700, 500);
   const context = canvas.getContext('2d');
   let color = randomHexColor();
 
-  const background = await loadImage('https://i.imgur.com/f7p1xJO.png');
+  const background = await loadImage(fondoWinnerTeamNavidad);
 
   context.drawImage(background, 0, 0, canvas.width, canvas.height);
 
