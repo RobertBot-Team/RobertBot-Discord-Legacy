@@ -201,7 +201,7 @@ app.post("/interactions", verifyKeyMiddleware(process.env.PUBLIC_KEY), async fun
         return res.send({
           type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
           data: {
-            content: "❌ To function properly, I need the following permissions in this channel: **Send Messages**, **Read Message History**, and **View Channel**.",
+            content: "❌ To function properly, I need the following permissions in this channel: **Send Messages**, **Read Message History**, **View Channel** and **Attach Files**.",
             flags: InteractionResponseFlags.EPHEMERAL
           }
         });
