@@ -6,7 +6,7 @@ const explicacionEspanol = "**¿Cómo jugar?**\nSimplemente unete dando click en
 const donacionEspanol = "☕ ¿Te gusta el proyecto? Somos un equipo indie manteniendo los servidores a flote. Si deseas ayudarnos a mantener el servidor o financiar la versión final (y salir en los créditos), puedes [invitarnos un café](https://ko-fi.com/robbiebot) o votar por el bot en [Top.gg](https://top.gg/bot/1512694300033552454)."
 const donationEnglish = "☕ Like the project? We're an indie team keeping the servers afloat. If you wish to help us maintain the server or fund the final version (and show up in the credits), you can [buy us a coffee](https://ko-fi.com/robbiebot) or vote for the bot on [Top.gg](https://top.gg/bot/1512694300033552454)."
 const invitacionServer = "https://discord.gg/XJ6nX4znsj";
-const invitacionBot = "https://discord.com/oauth2/authorize?client_id=1512694300033552454&permissions=2147485696&integration_type=0&scope=bot+applications.commands";
+const invitacionBot = "https://discord.com/oauth2/authorize?client_id=1512694300033552454&permissions=2147846144&integration_type=0&scope=bot+applications.commands";
 
 const PLAY_TRANSLATIONS = {
   es: {
